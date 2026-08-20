@@ -1,42 +1,97 @@
 import React, { useState, useEffect } from 'react';
+import logoSvg from '../assets/logo.svg';
+import heroPng from '../assets/hero.png';
+
+// 🇸🇦 🇬🇧 DUAL LANGUAGE DICTIONARY (DEFAULT ARABIC)
+const translations = {
+  ar: {
+    dir: 'rtl',
+    title: 'مستشفيات مـديـدة',
+    subtitleSignup: 'بوابة تسجيل الواي فاي للضيوف',
+    subtitleLogin: 'تسجيل دخول زائر سابق',
+    fullname: 'الاسم الكامل',
+    fullnamePlaceholder: 'محمد',
+    mobile: 'رقم الجوال',
+    mobilePlaceholder: '0501234567',
+    email: 'البريد الإلكتروني',
+    emailPlaceholder: 'name@example.com',
+    pdplConsentText: 'أقر بأن المعلومات الشخصية التي أقدمها قد تُستخدم من قِبل مستشفيات مديدة للتواصل والتفاعل معي بخصوص الخدمات والعروض والإشعارات، وذلك وفقًا لنظام حماية البيانات الشخصية (PDPL).',
+    getOtpBtn: 'الحصول على رمز التحقق (OTP)',
+    processing: 'جاري المعالجة...',
+    returningUserLink: 'مسجل سابقاً؟ تسجيل الدخول هنا',
+    newUserLink: 'مستخدم جديد؟ إنشاء حساب جديد',
+    otpLabel: 'رمز التحقق (OTP)',
+    otpPlaceholder: '1234',
+    verifyConnectBtn: 'التحقق والاتصال بالشبكة',
+    openingSession: 'جاري فتح جلسة الإنترنت...',
+    rights: '© 2026 جميع الحقوق محفوظة لتقنية المعلومات - مستشفيات مديدة.'
+  },
+  en: {
+    dir: 'ltr',
+    title: 'Madeeda Hospitals',
+    subtitleSignup: 'Guest Wi-Fi Registration Portal',
+    subtitleLogin: 'Returning Guest Wi-Fi Login',
+    fullname: 'Full Name',
+    fullnamePlaceholder: 'John Doe',
+    mobile: 'Mobile Number',
+    mobilePlaceholder: '0501234567',
+    email: 'Email Address',
+    emailPlaceholder: 'john@example.com',
+    pdplConsentText: 'I acknowledge that the personal information I provide may be used by Madeeda Hospitals to communicate and engage with me regarding services, offers, and notifications, in accordance with the Personal Data Protection Law (PDPL).',
+    getOtpBtn: 'Get OTP Code',
+    processing: 'Processing...',
+    returningUserLink: 'Already registered? Login here',
+    newUserLink: 'New user? Create an account',
+    otpLabel: 'OTP Code',
+    otpPlaceholder: '1234',
+    verifyConnectBtn: 'Verify & Connect',
+    openingSession: 'Opening Internet Session...',
+    rights: '© 2026 Madeeda Hospitals IT Infrastructure. All Rights Reserved.'
+  }
+};
 
 export default function SignupPage({ onSignupSuccess }) {
-  // Navigation and flow state controllers
-  const [currentStep, setCurrentStep] = useState(1); // 1: Input details, 2: Input OTP
-  const [isReturningUser, setIsReturningUser] = useState(false); // Toggle between signup and login mode
+  // 🇸🇦 STRICT DEFAULT LANGUAGE: ARABIC ('ar')
+  const [lang, setLang] = useState('ar');
+  const t = translations[lang];
+
+  // State controllers
+  const [currentStep, setCurrentStep] = useState(1);
+  const [isReturningUser, setIsReturningUser] = useState(false);
   
-  // Input fields state hooks
+  // Input fields
   const [fullname, setFullname] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
+  const [pdplConsent, setPdplConsent] = useState(false); // ◄ PDPL Consent State
 
-  // Interface status monitors
+  // Status monitors
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  // CHANGED: Combined network parameters tracking to capture both Huawei and OpenNDS metrics
+  // Network parameters
   const [networkParams, setNetworkParams] = useState({
-    // Huawei specific parameters
-    wlanuserip: '',
-    wlanacip: '',
-    wlanacname: '',
-    // OpenNDS specific parameters
-    clientip: '',
-    gatewaymac: '',
-    clientmac: '',
-    redir: ''
+    wlanuserip: '', wlanacip: '', wlanacname: '', clientip: '', gatewaymac: '', clientmac: '', redir: ''
   });
 
-  // Harvest query data on initial asset render from URL query strings
+  // Toggle Language Handler
+  const toggleLanguage = () => {
+    const nextLang = lang === 'ar' ? 'en' : 'ar';
+    setLang(nextLang);
+    document.documentElement.dir = translations[nextLang].dir;
+    document.documentElement.lang = nextLang;
+  };
+
   useEffect(() => {
+    document.documentElement.dir = 'rtl';
+    document.documentElement.lang = 'ar';
+
     const urlParams = new URLSearchParams(window.location.search);
     setNetworkParams({
-      // Extracting Huawei values if present
       wlanuserip: urlParams.get('wlanuserip') || '',
       wlanacip: urlParams.get('wlanacip') || '',
       wlanacname: urlParams.get('wlanacname') || '',
-      // Extracting OpenNDS values if present
       clientip: urlParams.get('clientip') || '',
       gatewaymac: urlParams.get('gatewaymac') || '',
       clientmac: urlParams.get('clientmac') || '',
@@ -44,20 +99,15 @@ export default function SignupPage({ onSignupSuccess }) {
     });
   }, []);
 
-  // STEP 1: Route request payload to backend gateways
   const handleInitialSubmit = async (e) => {
     e.preventDefault();
+    if (!isReturningUser && !pdplConsent) return; // ◄ Block submit without consent
+
     setErrorMessage('');
     setLoading(true);
 
-    const endpoint = isReturningUser 
-      ? '/api/portal/login-request-otp' 
-      : '/api/portal/request-otp';
-
-    // CHANGED: Destructure all dynamic network parameters into the outbound payload
-    const payload = isReturningUser 
-      ? { mobile, ...networkParams } 
-      : { fullname, mobile, email, ...networkParams };
+    const endpoint = isReturningUser ? '/api/portal/login-request-otp' : '/api/portal/request-otp';
+    const payload = isReturningUser ? { mobile, lang, ...networkParams } : { fullname, mobile, email, lang, ...networkParams };
 
     try {
       const response = await fetch(endpoint, {
@@ -76,7 +126,6 @@ export default function SignupPage({ onSignupSuccess }) {
         throw new Error(serverMessage);
       }
 
-      const data = await response.json();
       setCurrentStep(2);
     } catch (err) {
       setErrorMessage(err.message);
@@ -85,22 +134,16 @@ export default function SignupPage({ onSignupSuccess }) {
     }
   };
 
-  // STEP 2: Authenticate user authorization tokens
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
     setErrorMessage('');
     setLoading(true);
 
     try {
-      // CHANGED: Spreading full network parameters object to ensure the backend identifies the gateway source
       const response = await fetch('/api/portal/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          mobile, 
-          otp, 
-          ...networkParams 
-        })
+        body: JSON.stringify({ mobile, otp, lang, ...networkParams })
       });
 
       if (!response.ok) {
@@ -115,13 +158,15 @@ export default function SignupPage({ onSignupSuccess }) {
 
       const data = await response.json();
 
-      if (response.ok) {
-        onSignupSuccess();
-        setTimeout(() => {
-          // Dynamic redirect mapping handed down directly from backend gateway engine router
-          window.location.href = data.redirectUrl || "https://dash.24food.pk";
-        }, 1500);
-      } 
+      if (onSignupSuccess) onSignupSuccess();
+      if (window.sessionStorage) window.sessionStorage.clear();
+
+      if (data.redirectUrl) {
+        window.location.replace(data.redirectUrl);
+      } else {
+        window.location.replace("https://dash.techreadyllc.com");
+      }
+
     } catch (err) {
       setErrorMessage(err.message);
     } finally {
@@ -130,108 +175,174 @@ export default function SignupPage({ onSignupSuccess }) {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen text-slate-200 font-sans p-4 bg-gradient-to-l from-[#0f172a] to-[#1e1b4b] w-full">
-      <div className="w-full max-w-md rounded-2xl p-8 shadow-2xl space-y-6 text-center bg-white/5 backdrop-blur-xl border border-white/10">
+    <div dir={t.dir} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', width: '100vw', backgroundColor: '#0f1226', fontFamily: 'system-ui, -apple-system, sans-serif', padding: '16px', boxSizing: 'border-box', position: 'relative' }}>
+      
+      {/* 🌍 Language Switcher Button */}
+      <div style={{ position: 'absolute', top: '20px', left: lang === 'ar' ? '20px' : 'auto', right: lang === 'en' ? '20px' : 'auto', zIndex: 10 }}>
+        <button onClick={toggleLanguage} style={{ backgroundColor: '#1a1f3a', border: '1px solid #2a3157', color: '#6ea8fe', padding: '8px 16px', borderRadius: '20px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer', outline: 'none' }}>
+          {lang === 'ar' ? 'English 🇬🇧' : 'العربية 🇸🇦'}
+        </button>
+      </div>
+
+      <div style={{ width: '100%', maxWidth: '430px', backgroundColor: '#1a1f3a', borderRadius: '20px', padding: '34px 30px 24px', border: '1px solid #262c50', boxShadow: '0 20px 60px rgba(0,0,0,0.45)', textAlign: 'center', boxSizing: 'border-box' }}>
         
-        {/* Brand Logo Header */}
-        <div className="flex flex-col items-center space-y-3">
-          <img 
-            src="https://api.24food.pk/logo.svg" 
-            alt="Madeeda Hospitals Logo" 
-            className="h-16 object-contain" 
-            onError={(e) => { e.target.src = 'https://api.24food.pk/icon.png'; }}
-          />
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">
-              Madeeda Hospitals
-            </h1>
-            <p className="text-sm text-slate-400 mt-1">
-              {isReturningUser ? 'Returning Guest Wi-Fi Login' : 'Guest Wi-Fi Registration Portal'}
-            </p>
-          </div>
+        {/* Brand Header */}
+<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', marginBottom: '20px' }}>
+  <div style={{ textAlign: lang === 'ar' ? 'right' : 'left', lineHeight: '1.2' }}>
+    <span style={{ fontSize: '15px', color: '#cfd6f0', display: 'block' }}>
+      {lang === 'ar' ? <>مستشفيات <b style={{ fontSize: '24px', color: '#fff', letterSpacing: '2px' }}>مديدة</b></> : 'Madeeda Hospitals'}
+    </span>
+    <span style={{ fontSize: '13px', color: '#8b93b8' }}>
+      {lang === 'ar' ? 'Madeeda Hospitals' : 'مستشفيات مديدة'}
+    </span>
+  </div>
+  <div style={{ 
+    width: '60px', 
+    height: '60px', 
+    background: '#12162e', 
+    border: '1px solid #2a3157', 
+    borderRadius: '14px', 
+    display: 'flex', 
+    alignItems: 'center', 
+    justifyContent: 'center', 
+    flexShrink: 0,
+    fontWeight: '800',
+    fontSize: '28px',
+    color: '#6ea8fe',
+    fontFamily: 'Georgia, serif'
+  }}>
+    <img 
+      src={logoSvg} 
+      alt="Logo" 
+      style={{ width: '42px', height: '42px', objectFit: 'contain' }}
+      onError={(e) => { 
+        e.target.style.display = 'none';
+        e.target.parentNode.innerText = 'M';
+      }}
+    />
+  </div>
+</div>
+
+        {/* Header Titles */}
+        <div>
+          <h1 style={{ fontSize: '24px', fontWeight: '800', color: '#6ea8fe', margin: '0 0 4px 0' }}>
+            {t.title}
+          </h1>
+          <p style={{ fontSize: '13px', color: '#8b93b8', marginTop: '2px', marginBottom: '24px' }}>
+            {isReturningUser ? t.subtitleLogin : t.subtitleSignup}
+          </p>
         </div>
 
-        {/* System Error Notifications */}
+        {/* System Error Notification */}
         {errorMessage && (
-          <div className="text-sm p-3 rounded-lg bg-red-500/20 border border-red-500/30 text-red-300 text-left">
+          <div style={{ backgroundColor: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', color: '#fca5a5', padding: '12px', borderRadius: '8px', fontSize: '12px', marginBottom: '16px', textAlign: 'center' }}>
             {errorMessage}
           </div>
         )}
 
-        {/* Phase Layout Router Switches */}
+        {/* Step Forms */}
         {currentStep === 1 ? (
-          <form onSubmit={handleInitialSubmit} className="space-y-4 text-left">
+          <form onSubmit={handleInitialSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px', textAlign: lang === 'ar' ? 'right' : 'left' }}>
             
             {!isReturningUser && (
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Full Name</label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label style={{ fontSize: '12px', fontWeight: '600', color: '#aab2d5' }}>{t.fullname}</label>
                 <input 
-                  type="text" placeholder="John Doe" required={!isReturningUser}
+                  type="text" placeholder={t.fullnamePlaceholder} required={!isReturningUser}
                   value={fullname} onChange={(e) => setFullname(e.target.value)} disabled={loading}
-                  className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-2.5 focus:outline-none focus:border-indigo-500 text-white transition-all" 
+                  style={{ width: '100%', backgroundColor: '#0e1230', border: '1px solid #2a3157', borderRadius: '10px', padding: '14px 16px', color: '#e8ebf7', fontSize: '14px', outline: 'none', boxSizing: 'border-box' }}
                 />
               </div>
             )}
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Mobile Number</label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <label style={{ fontSize: '12px', fontWeight: '600', color: '#aab2d5' }}>{t.mobile}</label>
               <input 
-                type="tel" placeholder="0501234567" required
+                type="tel" placeholder={t.mobilePlaceholder} required
                 value={mobile} onChange={(e) => setMobile(e.target.value)} disabled={loading}
-                className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-2.5 focus:outline-none focus:border-indigo-500 text-white tracking-wider transition-all" 
+                style={{ width: '100%', backgroundColor: '#0e1230', border: '1px solid #2a3157', borderRadius: '10px', padding: '14px 16px', color: '#e8ebf7', fontSize: '14px', outline: 'none', boxSizing: 'border-box', letterSpacing: '1px' }}
               />
             </div>
 
             {!isReturningUser && (
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Email Address</label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label style={{ fontSize: '12px', fontWeight: '600', color: '#aab2d5' }}>{t.email}</label>
                 <input 
-                  type="email" placeholder="john@example.com" required={!isReturningUser}
+                  type="email" placeholder={t.emailPlaceholder} required={!isReturningUser}
                   value={email} onChange={(e) => setEmail(e.target.value)} disabled={loading}
-                  className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-2.5 focus:outline-none focus:border-indigo-500 text-white transition-all" 
+                  style={{ width: '100%', backgroundColor: '#0e1230', border: '1px solid #2a3157', borderRadius: '10px', padding: '14px 16px', color: '#e8ebf7', fontSize: '14px', outline: 'none', boxSizing: 'border-box' }}
                 />
               </div>
             )}
 
+            {/* 🛡️ PDPL CONSENT BOX */}
+            {!isReturningUser && (
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', backgroundColor: '#12162e', border: '1px solid #2a3157', borderRadius: '10px', padding: '12px 14px', margin: '4px 0 8px 0', textAlign: lang === 'ar' ? 'right' : 'left' }}>
+                <input 
+                  type="checkbox" 
+                  id="pdplConsent" 
+                  checked={pdplConsent}
+                  onChange={(e) => setPdplConsent(e.target.checked)}
+                  style={{ width: '18px', height: '18px', marginTop: '2px', cursor: 'pointer', accentColor: '#3b82f6', flexShrink: 0 }}
+                />
+                <label htmlFor="pdplConsent" style={{ fontSize: '11.5px', lineHeight: '1.5', color: '#8b93b8', cursor: 'pointer' }}>
+                  {t.pdplConsentText}
+                </label>
+              </div>
+            )}
+
             <button 
-              type="submit" disabled={loading}
-              className="w-full mt-2 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white font-bold py-3 px-4 rounded-xl transition-all transform active:scale-95 shadow-lg shadow-indigo-500/20 cursor-pointer text-center disabled:opacity-50"
+              type="submit" 
+              disabled={loading || (!isReturningUser && !pdplConsent)}
+              style={{
+                width: '100%',
+                marginTop: '6px',
+                padding: '14px',
+                borderRadius: '10px',
+                border: 'none',
+                background: 'linear-gradient(90deg, #3b82f6, #4f46e5)',
+                color: '#fff',
+                fontWeight: '700',
+                fontSize: '15px',
+                cursor: (loading || (!isReturningUser && !pdplConsent)) ? 'not-allowed' : 'pointer',
+                opacity: (loading || (!isReturningUser && !pdplConsent)) ? 0.45 : 1,
+                transition: 'opacity 0.2s'
+              }}
             >
-              {loading ? 'Processing...' : 'Get OTP Code'}
+              {loading ? t.processing : t.getOtpBtn}
             </button>
 
-            <div className="text-center mt-4">
+            <div style={{ textAlign: 'center', marginTop: '10px' }}>
               <button
                 type="button"
                 onClick={() => { setIsReturningUser(!isReturningUser); setErrorMessage(''); }}
-                className="text-xs text-indigo-400 hover:text-indigo-300 underline cursor-pointer"
+                style={{ background: 'none', border: 'none', color: '#6ea8fe', fontSize: '12px', cursor: 'pointer', textDecoration: 'underline' }}
               >
-                {isReturningUser ? "New user? Create an account" : "Already registered? Login here"}
+                {isReturningUser ? t.newUserLink : t.returningUserLink}
               </button>
             </div>
           </form>
         ) : (
-          /* Step 2: Input OTP Verification */
-          <form onSubmit={handleVerifyOtp} className="space-y-4 text-left">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">OTP Code</label>
+          <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: '16px', textAlign: lang === 'ar' ? 'right' : 'left' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <label style={{ fontSize: '12px', fontWeight: '600', color: '#aab2d5' }}>{t.otpLabel}</label>
               <input 
-                type="text" placeholder="1234" maxLength="4" required
+                type="text" placeholder={t.otpPlaceholder} maxLength="4" required
                 value={otp} onChange={(e) => setOtp(e.target.value)} disabled={loading}
-                className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-2.5 focus:outline-none focus:border-indigo-500 text-white tracking-widest text-center text-xl font-bold transition-all" 
+                style={{ width: '100%', backgroundColor: '#0e1230', border: '1px solid #2a3157', borderRadius: '10px', padding: '14px 16px', color: '#e8ebf7', fontSize: '22px', textAlign: 'center', fontWeight: 'bold', letterSpacing: '6px', outline: 'none', boxSizing: 'border-box' }}
               />
             </div>
 
             <button 
               type="submit" disabled={loading}
-              className="w-full mt-2 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white font-bold py-3 px-4 rounded-xl transition-all transform active:scale-95 shadow-lg shadow-indigo-500/20 cursor-pointer text-center disabled:opacity-50"
+              style={{ width: '100%', marginTop: '6px', padding: '14px', borderRadius: '10px', border: 'none', background: 'linear-gradient(90deg, #3b82f6, #4f46e5)', color: '#fff', fontWeight: '700', fontSize: '15px', cursor: 'pointer' }}
             >
-              {loading ? 'Opening Internet Session...' : 'Verify & Connect'}
+              {loading ? t.openingSession : t.verifyConnectBtn}
             </button>
           </form>
         )}
 
-        <p className="text-xs text-slate-500">© 2026 Madeeda Hospitals IT Infrastructure. All Rights Reserved.</p>
+        <p style={{ fontSize: '11px', color: '#5b628a', marginTop: '20px', textAlign: 'center' }}>{t.rights}</p>
       </div>
     </div>
   );

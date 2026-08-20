@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Madeeda Hospitals | WiFi Captive Portal</title>
+    
+    <!-- Browser Tab Title Icon (Favicon) -->
+    <link rel="favicon" type="image/png" href="/favicon.png" />
+
+    <!-- Tailwind CSS for sleek UI -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen text-slate-200 font-sans p-4">
+
+    <div class="glass-card w-full max-w-md rounded-2xl p-8 shadow-2xl space-y-6 text-center">
+        <!-- Brand Logo and Header (Referencing logo.svg) -->
+        <div class="flex flex-col items-center space-y-3">
+            <img src="/logo.svg" alt="Madeeda Hospitals Logo" class="h-16 object-contain" />
+            <div>
+                <h1 class="text-2xl font-extrabold tracking-tight bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">
+                    Madeeda Hospitals
+                </h1>
+                <p class="text-sm text-slate-400 mt-1">Guest Wi-Fi Registration Portal</p>
+            </div>
+        </div>
+
+        <!-- Alert Notification Box -->
+        <div id="alertBox" class="hidden text-sm p-3 rounded-lg bg-red-500/20 border border-red-500/30 text-red-300"></div>
+
+        <!-- Registration & OTP Verification Form -->
+        <form id="portalForm" class="space-y-4 text-left">
+            
+            <!-- User Info Section (Inputs are grouped inside this div) -->
+            <div id="userInfoSection" class="space-y-4">
+                <!-- Full Name Input -->
+                <div class="space-y-1">
+                    <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Full Name</label>
+                    <input type="text" id="fullname" placeholder="John Doe" required
+                        class="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-2.5 focus:outline-none focus:border-indigo-500 text-white transition-all" />
+                </div>
+
+                <!-- Mobile Number Input -->
+                <div class="space-y-1">
+                    <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Mobile Number</label>
+                    <input type="tel" id="mobile" placeholder="0501234567" required
+                        class="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-2.5 focus:outline-none focus:border-indigo-500 text-white tracking-wider transition-all" />
+                </div>
+
+                <!-- Email Address Input -->
+                <div class="space-y-1">
+                    <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Email Address</label>
+                    <input type="email" id="email" placeholder="john@example.com" required
+                        class="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-2.5 focus:outline-none focus:border-indigo-500 text-white transition-all" />
+                </div>
+            </div>
+
+            <!-- OTP Verification Input Section (Hidden by default until Step 1 completes) -->
+            <div id="otpSection" class="space-y-1 hidden">
+                <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">OTP Code</label>
+                <input type="text" id="otp" placeholder="1234" maxlength="4"
+                    class="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-2.5 focus:outline-none focus:border-indigo-500 text-white tracking-widest text-center text-xl font-bold transition-all" />
+            </div>
+
+            <!-- Contextual Action Button -->
+            <button type="submit" id="submitBtn"
+                class="w-full mt-2 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white font-bold py-3 px-4 rounded-xl transition-all transform active:scale-95 shadow-lg shadow-indigo-500/20 cursor-pointer text-center">
+                Get OTP Code
+            </button>
+        </form>
+
+        <!-- Footer Notice -->
+        <p class="text-xs text-slate-500">© 2026 Madeeda Hospitals IT Infrastructure. All Rights Reserved.</p>
+    </div>
+
+    <!-- Frontend Form Processing Logic -->
+    <script>
+        let currentStep = 1; // 1: Request OTP with user data, 2: Verify OTP & Connect
+        const urlParams = new URLSearchParams(window.location.search);
+
+        // Extract Huawei Access Controller parameters dynamically from URL query string
+        const wlanuserip = urlParams.get('wlanuserip') || '127.0.0.1';
+        const wlanacip = urlParams.get('wlanacip') || '';
+        const wlanacname = urlParams.get('wlanacname') || '';
+
+        const form = document.getElementById('portalForm');
+        const userInfoSection = document.getElementById('userInfoSection');
+        const otpSection = document.getElementById('otpSection');
+        const submitBtn = document.getElementById('submitBtn');
+        const alertBox = document.getElementById('alertBox');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            alertBox.classList.add('hidden');
+
+            const fullname = document.getElementById('fullname').value;
+            const mobile = document.getElementById('mobile').value;
+            const email = document.getElementById('email').value;
+
+            if (currentStep === 1) {
+                // STEP 1: Submit user verification profiles and request OTP token
+                submitBtn.disabled = true;
+                submitBtn.innerText = 'Sending OTP...';
+
+                try {
+                    const res = await fetch('/api/portal/request-otp', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ fullname, mobile, email, wlanuserip, wlanacip, wlanacname })
+                    });
+                    const data = await res.json();
+
+                    if (res.ok) {
+                        // Switch interface state to accept incoming OTP security variables
+                        currentStep = 2;
+                        userInfoSection.querySelectorAll('input').forEach(input => input.disabled = true);
+                        otpSection.classList.remove('hidden');
+                        document.getElementById('otp').required = true;
+                        
+                        submitBtn.disabled = false;
+                        submitBtn.innerText = 'Verify & Connect';
+                    } else {
+                        throw new Error(data.message || 'Failed to dispatch verification code.');
+                    }
+                } catch (err) {
+                    alertBox.innerText = err.message;
+                    alertBox.classList.remove('hidden');
+                    submitBtn.disabled = false;
+                    submitBtn.innerText = 'Get OTP Code';
+                }
+
+            } else if (currentStep === 2) {
+                // STEP 2: Authenticate user session matching active memory registries
+                const otp = document.getElementById('otp').value;
+                submitBtn.disabled = true;
+                submitBtn.innerText = 'Opening Internet Session...';
+
+                try {
+                    const res = await fetch('/api/portal/verify-otp', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ mobile, otp, wlanuserip, wlanacip })
+                    });
+                    const data = await res.json();
+
+                    if (res.ok) {
+                        submitBtn.classList.replace('from-blue-500', 'from-green-500');
+                        submitBtn.innerText = 'Success! Connected';
+                        
+                        // Execute handoff redirection routine to access controllers
+                        setTimeout(() => {
+                            window.location.href = data.redirectUrl || "https://dash.24food.pk";
+                        }, 1500);
+                    } else {
+                        throw new Error(data.message || 'Invalid validation token provided.');
+                    }
+                } catch (err) {
+                    alertBox.innerText = err.message;
+                    alertBox.classList.remove('hidden');
+                    submitBtn.disabled = false;
+                    submitBtn.innerText = 'Verify & Connect';
+                }
+            }
+        });
+    </script>
+</body>
+</html>

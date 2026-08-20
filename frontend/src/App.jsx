@@ -1,15 +1,34 @@
 import React, { useEffect } from 'react';
-import { Routes, Route, useNavigate } from 'react-router-dom';
+import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import LandingPage from './components/LandingPage';
 import SignupPage from './components/SignupPage';
 import AdminDashboard from './components/AdminDashboard'; 
 
 function App() {
   const navigate = useNavigate(); 
+  const location = useLocation();
 
-  // ہارڈ ری سیٹ: پرانی بوائلر پلیٹ CSS کی بندشوں کو جڑ سے ختم کرنے کے لیے
+  // ROUTING LOGIC: Handle router params safely
   useEffect(() => {
-    // HTML اور Body کے ڈیفالٹ مارجن اور پیڈنگ کو زیرو کریں
+    const hostname = window.location.hostname;
+    const urlParams = new URLSearchParams(window.location.search);
+    const hasRouterParams = urlParams.get('wlanacip') || urlParams.get('clientip') || urlParams.get('redir');
+
+    // Subdomain Auto-routing for domain specific entries
+    if (hostname.includes('dash.techreadyllc.com') && location.pathname !== '/admin') {
+      navigate(`/admin${window.location.search}`, { replace: true });
+    } else if (hostname.includes('api.techreadyllc.com') && location.pathname === '/') {
+      navigate(`/signup${window.location.search}`, { replace: true });
+    } else if (location.pathname === '/' && hasRouterParams) {
+      navigate(`/signup${window.location.search}`, { replace: true });
+    }
+  }, [location, navigate]);
+
+  // SET DEFAULT RTL & ARABIC LANGUAGE
+  useEffect(() => {
+    document.documentElement.dir = 'rtl';
+    document.documentElement.lang = 'ar';
+
     document.documentElement.style.margin = "0";
     document.documentElement.style.padding = "0";
     document.documentElement.style.width = "100%";
@@ -20,35 +39,33 @@ function App() {
     document.body.style.width = "100%";
     document.body.style.height = "100%";
     document.body.style.maxWidth = "none";
-    document.body.style.backgroundColor = "#0f172a"; // پورے بیک گراؤنڈ کو مستقل ڈارک کریں
+    document.body.style.backgroundColor = "#0f172a";
 
-    // پرانی CSS کی 1126px والی لیمیٹ کو بلاک کریں
     const rootDiv = document.getElementById('root');
     if (rootDiv) {
       rootDiv.style.width = "100vw";
       rootDiv.style.maxWidth = "none";
       rootDiv.style.margin = "0";
       rootDiv.style.padding = "0";
-      rootDiv.style.border = "none"; // سائیڈوں کے بارڈرز ختم
+      rootDiv.style.border = "none"; 
       rootDiv.style.display = "block"; 
     }
   }, []);
 
   const handleAuthSuccess = () => {
-    navigate('/'); 
+    window.location.href = `https://captive.techreadyllc.com${window.location.search}`;
   };
 
   return (
-    // مینیجر ریپیر جو پورے ڈسپلے کو فل اسکرین پر فورس کرے گا
-    <div className="min-h-screen w-full bg-[#0f172a] m-0 p-0 overflow-x-hidden">
+    <div className="min-h-screen w-full bg-[#0f172a] m-0 p-0 overflow-x-hidden" dir="rtl">
       <Routes>
-        {/* Route 1: Post-login 10s video streaming splash dashboard */}
+        {/* Route 1: Landing Video Page */}
         <Route path="/" element={<LandingPage />} />
         
-        {/* Route 2: Captive portal user authentication and OTP logging scheme */}
+        {/* Route 2: Signup Form Page */}
         <Route path="/signup" element={<SignupPage onSignupSuccess={handleAuthSuccess} />} />
         
-        {/* Route 3: Secure NOC infrastructure network status dashboard */}
+        {/* Route 3: Admin Dashboard */}
         <Route path="/admin" element={<AdminDashboard />} />
       </Routes>
     </div>
